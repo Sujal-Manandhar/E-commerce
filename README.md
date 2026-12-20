@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 # shopify — Scalable Nepal E-Commerce Platform
 
 A commercial-grade, full-stack e-commerce web application tailored for **Nepal (NPR currency, all 7 provinces, eSewa/Khalti/Fonepay/COD)** with clean modular architecture ready for future Android/iOS mobile apps and straightforward WordPress theme portability.
@@ -54,3 +55,6 @@ npm run build
 - [REST API Specification](docs/API.md)
 - [Deployment & WordPress Theme Conversion Guide](docs/DEPLOYMENT.md)
 - [UI/UX Design System](design-system/shopify/MASTER.md)
+=======
+# E-commerce
+>>>>>>> 6db6e443871425a3f92dbc97ab60b72685166baa

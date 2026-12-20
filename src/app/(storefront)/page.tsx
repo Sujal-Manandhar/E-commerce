@@ -1,15 +1,29 @@
 import Link from "next/link";
 import Image from "next/image";
 import {
+  Apple,
   ArrowRight,
   Award,
+  Camera,
+  Coffee,
+  Croissant,
+  Gem,
+  Headphones,
+  Home,
+  Laptop,
+  Package,
   RefreshCw,
   ShieldCheck,
+  Shirt,
+  ShoppingBag,
+  Smartphone,
+  Smile,
   Sparkles,
   Star,
   Tag,
   TrendingUp,
   Truck,
+  Utensils,
   Zap,
 } from "lucide-react";
 import {
@@ -24,6 +38,25 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 
 export const dynamic = "force-dynamic";
+
+function getCategoryIcon(name: string) {
+  const n = name.toLowerCase();
+  if (n.includes("phone") || n.includes("mobile")) return Smartphone;
+  if (n.includes("laptop") || n.includes("computer")) return Laptop;
+  if (n.includes("audio") || n.includes("headphone")) return Headphones;
+  if (n.includes("camera") || n.includes("smart home")) return Camera;
+  if (n.includes("fruit") || n.includes("vegetable")) return Apple;
+  if (n.includes("grain") || n.includes("cooking") || n.includes("kitchen")) return Utensils;
+  if (n.includes("snack") || n.includes("beverage")) return Coffee;
+  if (n.includes("dairy") || n.includes("bakery")) return Croissant;
+  if (n.includes("bag") || n.includes("leather") || n.includes("carry")) return ShoppingBag;
+  if (n.includes("jewel") || n.includes("watch")) return Gem;
+  if (n.includes("kid") || n.includes("baby")) return Smile;
+  if (n.includes("men") || n.includes("women") || n.includes("cloth") || n.includes("fashion") || n.includes("shoe")) return Shirt;
+  if (n.includes("home") || n.includes("living") || n.includes("furniture")) return Home;
+  if (n.includes("uncategorized")) return Package;
+  return Tag;
+}
 
 export default async function HomePage() {
   const { categories, products } = await getStorefrontCatalog();
@@ -49,30 +82,33 @@ export default async function HomePage() {
               Top Offers
             </span>
           </Link>
-          {categories.map((category) => (
-            <Link
-              key={category.id}
-              href={`/products?category=${category.slug}`}
-              className="group flex shrink-0 flex-col items-center gap-1.5 px-2 py-1 text-center"
-            >
-              <div className="relative flex h-12 w-12 items-center justify-center overflow-hidden rounded-full border border-border bg-primary/5 text-primary transition-transform group-hover:scale-105 group-hover:border-accent">
-                {category.imageUrl ? (
-                  <Image
-                    src={category.imageUrl}
-                    alt={category.name}
-                    fill
-                    sizes="48px"
-                    className="object-cover"
-                  />
-                ) : (
-                  <Tag className="h-5 w-5 text-accent" aria-hidden="true" />
-                )}
-              </div>
-              <span className="text-xs font-medium text-foreground group-hover:text-accent">
-                {category.name}
-              </span>
-            </Link>
-          ))}
+          {categories.map((category) => {
+            const CategoryIcon = getCategoryIcon(category.name);
+            return (
+              <Link
+                key={category.id}
+                href={`/products?category=${category.slug}`}
+                className="group flex shrink-0 flex-col items-center gap-1.5 px-2 py-1 text-center"
+              >
+                <div className="relative flex h-12 w-12 items-center justify-center overflow-hidden rounded-full border border-border bg-primary/5 text-primary transition-transform group-hover:scale-105 group-hover:border-accent">
+                  {category.imageUrl ? (
+                    <Image
+                      src={category.imageUrl}
+                      alt={category.name}
+                      fill
+                      sizes="48px"
+                      className="object-cover"
+                    />
+                  ) : (
+                    <CategoryIcon className="h-5 w-5 text-accent" aria-hidden="true" />
+                  )}
+                </div>
+                <span className="text-xs font-medium text-foreground group-hover:text-accent">
+                  {category.name}
+                </span>
+              </Link>
+            );
+          })}
           <Link
             href="/products?sort=newest"
             className="group flex shrink-0 flex-col items-center gap-1.5 px-2 py-1 text-center"

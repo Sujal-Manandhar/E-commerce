@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   BarChart3,
@@ -50,6 +50,8 @@ const ORDER_STATUSES = [
   "CANCELLED",
   "RETURNED_OR_REFUNDED",
 ] as const;
+
+const SELECTABLE_SPEC_PREFIX = "__option__:";
 
 interface OverviewData {
   kpis: {
@@ -317,11 +319,44 @@ export function AdminDashboard() {
   const [editVariants, setEditVariants] = useState<
     { id?: string; color: string; size: string; stock: string }[]
   >([]);
-  const [editSpecs, setEditSpecs] = useState<{ key: string; value: string }[]>([]);
+  const [editSpecs, setEditSpecs] = useState<
+    { key: string; value: string; selectable: boolean }[]
+  >([]);
   const [editImages, setEditImages] = useState<{ url: string; altText: string }[]>([]);
   const [newImageUrl, setNewImageUrl] = useState("");
   const [uploadingEditImage, setUploadingEditImage] = useState(false);
   const [savingEdit, setSavingEdit] = useState(false);
+  const descriptionTextareaRef = useRef<HTMLTextAreaElement>(null);
+
+  const insertDescriptionBullet = () => {
+    const textarea = descriptionTextareaRef.current;
+    if (!textarea) return;
+
+    const text = textarea.value;
+    const cursor = textarea.selectionStart;
+    const lineStart = text.lastIndexOf("\n", Math.max(0, cursor - 1)) + 1;
+    const nextLineBreak = text.indexOf("\n", cursor);
+    const lineEnd = nextLineBreak < 0 ? text.length : nextLineBreak;
+    const line = text.slice(lineStart, lineEnd);
+    const existingBullet = line.match(/^(\s*)(?:[-*•]|\d+[.)])\s+/);
+
+    if (existingBullet) {
+      const position = lineStart + existingBullet[0].length;
+      textarea.focus();
+      textarea.setSelectionRange(position, position);
+      return;
+    }
+
+    const indentation = line.match(/^\s*/)?.[0].length ?? 0;
+    const insertionPoint = lineStart + indentation;
+    const updatedText = `${text.slice(0, insertionPoint)}• ${text.slice(insertionPoint)}`;
+    setEditDesc(updatedText);
+    requestAnimationFrame(() => {
+      textarea.focus();
+      const position = insertionPoint + 2;
+      textarea.setSelectionRange(position, position);
+    });
+  };
 
   const openEditProduct = (prod: any) => {
     setEditingProduct(prod);
@@ -347,10 +382,16 @@ export function AdminDashboard() {
     );
     const specsObj = prod.specifications ?? {};
     setEditSpecs(
-      Object.entries(specsObj).map(([key, value]) => ({
-        key,
-        value: String(value),
-      }))
+      Object.entries(specsObj).map(([storedKey, value]) => {
+        const selectable = storedKey.startsWith(SELECTABLE_SPEC_PREFIX);
+        return {
+          key: selectable
+            ? storedKey.slice(SELECTABLE_SPEC_PREFIX.length)
+            : storedKey,
+          value: String(value),
+          selectable,
+        };
+      })
     );
     setEditImages(
       (prod.images ?? []).map((img: any) => ({
@@ -402,7 +443,10 @@ export function AdminDashboard() {
       const specsRecord: Record<string, string> = {};
       for (const row of editSpecs) {
         if (row.key.trim() && row.value.trim()) {
-          specsRecord[row.key.trim()] = row.value.trim();
+          const key = row.key.trim();
+          specsRecord[
+            row.selectable ? `${SELECTABLE_SPEC_PREFIX}${key}` : key
+          ] = row.value.trim();
         }
       }
       const res = await fetch(`/api/v1/admin/products/${editingProduct.id}`, {
@@ -1873,11 +1917,25 @@ export function AdminDashboard() {
               </div>
 
               <div className="space-y-1.5">
-                <Label htmlFor="edit-prod-desc">Description</Label>
+                <div className="flex items-center justify-between">
+                  <Label htmlFor="edit-prod-desc">Description</Label>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={insertDescriptionBullet}
+                    className="h-7 px-2 text-xs"
+                  >
+                    <Plus className="mr-1 h-3 w-3" aria-hidden="true" />
+                    Add bullet
+                  </Button>
+                </div>
                 <textarea
                   id="edit-prod-desc"
+                  ref={descriptionTextareaRef}
                   rows={3}
-                  placeholder="Enter product description..."
+                  placeholder="Enter product description. Use Add bullet for feature lists."
                   value={editDesc}
                   onChange={(e) => setEditDesc(e.target.value)}
                   className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
@@ -1893,7 +1951,10 @@ export function AdminDashboard() {
                     size="sm"
                     variant="outline"
                     onClick={() =>
-                      setEditSpecs((prev) => [...prev, { key: "", value: "" }])
+                      setEditSpecs((prev) => [
+                        ...prev,
+                        { key: "", value: "", selectable: false },
+                      ])
                     }
                     className="h-7 px-2 text-xs"
                   >
@@ -1904,43 +1965,64 @@ export function AdminDashboard() {
                 {editSpecs.length > 0 && (
                   <div className="space-y-2">
                     {editSpecs.map((spec, idx) => (
-                      <div key={idx} className="flex items-center gap-2">
-                        <Input
-                          placeholder="e.g. Drivers"
-                          value={spec.key}
-                          onChange={(e) =>
-                            setEditSpecs((prev) =>
-                              prev.map((s, i) =>
-                                i === idx ? { ...s, key: e.target.value } : s
+                      <div key={idx} className="space-y-1.5">
+                        <div className="flex items-center gap-2">
+                          <Input
+                            placeholder="e.g. Storage Capacity"
+                            value={spec.key}
+                            onChange={(e) =>
+                              setEditSpecs((prev) =>
+                                prev.map((s, i) =>
+                                  i === idx ? { ...s, key: e.target.value } : s
+                                )
                               )
-                            )
-                          }
-                          className="h-8 text-xs"
-                        />
-                        <Input
-                          placeholder="e.g. 40mm Custom Dynamic"
-                          value={spec.value}
-                          onChange={(e) =>
-                            setEditSpecs((prev) =>
-                              prev.map((s, i) =>
-                                i === idx ? { ...s, value: e.target.value } : s
+                            }
+                            className="h-8 text-xs"
+                          />
+                          <Input
+                            placeholder="e.g. 256GB, 512GB, 1TB"
+                            value={spec.value}
+                            onChange={(e) =>
+                              setEditSpecs((prev) =>
+                                prev.map((s, i) =>
+                                  i === idx
+                                    ? { ...s, value: e.target.value }
+                                    : s
+                                )
                               )
-                            )
-                          }
-                          className="h-8 text-xs"
-                        />
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setEditSpecs((prev) =>
-                              prev.filter((_, i) => i !== idx)
-                            )
-                          }
-                          aria-label="Remove specification"
-                          className="rounded p-1 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
-                        >
-                          <X className="h-3.5 w-3.5" aria-hidden="true" />
-                        </button>
+                            }
+                            className="h-8 text-xs"
+                          />
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setEditSpecs((prev) =>
+                                prev.filter((_, i) => i !== idx)
+                              )
+                            }
+                            aria-label="Remove specification"
+                            className="rounded p-1 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                          >
+                            <X className="h-3.5 w-3.5" aria-hidden="true" />
+                          </button>
+                        </div>
+                        <label className="flex items-center gap-2 text-xs text-muted-foreground">
+                          <input
+                            type="checkbox"
+                            checked={spec.selectable}
+                            onChange={(e) =>
+                              setEditSpecs((prev) =>
+                                prev.map((s, i) =>
+                                  i === idx
+                                    ? { ...s, selectable: e.target.checked }
+                                    : s
+                                )
+                              )
+                            }
+                            className="h-3.5 w-3.5 rounded border-border accent-primary"
+                          />
+                          Show as selectable product option
+                        </label>
                       </div>
                     ))}
                   </div>

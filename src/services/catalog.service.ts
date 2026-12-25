@@ -1,6 +1,36 @@
 import { prisma } from "@/lib/prisma";
 import type { CategoryDTO, ProductDTO } from "@/types/ecommerce";
 
+const SELECTABLE_SPEC_PREFIX = "__option__:";
+
+function mapSpecifications(raw: unknown): {
+  specifications: Record<string, string>;
+  optionGroups: NonNullable<ProductDTO["optionGroups"]>;
+} {
+  const specifications: Record<string, string> = {};
+  const optionGroups: NonNullable<ProductDTO["optionGroups"]> = [];
+
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    return { specifications, optionGroups };
+  }
+
+  for (const [key, rawValue] of Object.entries(raw)) {
+    if (typeof rawValue !== "string") continue;
+    if (key.startsWith(SELECTABLE_SPEC_PREFIX)) {
+      const name = key.slice(SELECTABLE_SPEC_PREFIX.length);
+      const values = rawValue
+        .split(",")
+        .map((value) => value.trim())
+        .filter(Boolean);
+      if (name && values.length > 0) optionGroups.push({ name, values });
+    } else {
+      specifications[key] = rawValue;
+    }
+  }
+
+  return { specifications, optionGroups };
+}
+
 export interface ProductFilterParams {
   q?: string;
   category?: string;
@@ -97,6 +127,7 @@ export async function listProducts(params: ProductFilterParams = {}) {
 
   const items: ProductDTO[] = rows
     .map((p) => {
+      const productSpecs = mapSpecifications(p.specifications);
       const variants = p.variants.map((v) => ({
         id: v.id,
         sku: v.sku,
@@ -119,7 +150,7 @@ export async function listProducts(params: ProductFilterParams = {}) {
         sku: p.sku,
         shortDescription: p.shortDescription,
         description: p.description,
-        specifications: (p.specifications as Record<string, string>) ?? {},
+        ...productSpecs,
         basePrice: Number(p.basePrice),
         discountPrice: p.discountPrice ? Number(p.discountPrice) : null,
         category: {
@@ -189,6 +220,7 @@ export async function getProductBySlug(slug: string): Promise<ProductDTO | null>
     ),
     isActive: v.isActive,
   }));
+  const productSpecs = mapSpecifications(p.specifications);
 
   return {
     id: p.id,
@@ -198,7 +230,7 @@ export async function getProductBySlug(slug: string): Promise<ProductDTO | null>
     sku: p.sku,
     shortDescription: p.shortDescription,
     description: p.description,
-    specifications: (p.specifications as Record<string, string>) ?? {},
+    ...productSpecs,
     basePrice: Number(p.basePrice),
     discountPrice: p.discountPrice ? Number(p.discountPrice) : null,
     category: {

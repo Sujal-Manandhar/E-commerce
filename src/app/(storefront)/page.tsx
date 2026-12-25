@@ -17,7 +17,7 @@ import {
 import { getStorefrontCatalog } from "@/lib/storefront-data";
 import { getCatalogImageFallback } from "@/lib/catalog-images";
 import { getCategoryIcon } from "@/lib/category-icons";
-import { getTopLevelCategories } from "@/lib/catalog-filters";
+import { getTopLevelCategories, matchesCategory } from "@/lib/catalog-filters";
 import { CategoryThumbnail } from "@/components/storefront/category-thumbnail";
 import { ProductCard } from "@/components/storefront/product-card";
 import { GsapHomepageEffects } from "@/components/storefront/gsap-homepage-effects";
@@ -161,6 +161,14 @@ export default async function HomePage() {
 
         <div className="mt-6 grid grid-cols-3 gap-px overflow-hidden rounded-lg border border-border bg-border sm:grid-cols-4 md:grid-cols-6 xl:grid-cols-8">
           {topLevelCategories.map((category) => {
+            const representativeProduct = products.find(
+              (product) =>
+                product.images.length > 0 &&
+                matchesCategory(product, category.slug, categories)
+            );
+            const representativeImage =
+              representativeProduct?.images.find((image) => image.isPrimary)?.url ??
+              representativeProduct?.images[0]?.url;
             return (
               <Link
                 key={category.id}
@@ -169,7 +177,7 @@ export default async function HomePage() {
               >
                 <div className="relative aspect-square w-full max-w-24 overflow-hidden bg-white">
                   <CategoryThumbnail
-                    src={category.imageUrl}
+                    src={representativeImage ?? category.imageUrl}
                     fallbackSrc={getCatalogImageFallback(category.name)}
                     alt={category.name}
                     sizes="(max-width: 640px) 30vw, (max-width: 1024px) 16vw, 12vw"

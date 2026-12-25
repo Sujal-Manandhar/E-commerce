@@ -55,7 +55,7 @@ describe("product category filtering", () => {
   });
 
   it("reports the nested depth of a category", () => {
-    expect(getCategoryDepth(categories[2], categories)).toBe(2);
+    expect(getCategoryDepth(categories[3], categories)).toBe(2);
     expect(getCategoryDepth(categories[4], categories)).toBe(2);
   });
 

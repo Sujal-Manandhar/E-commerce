@@ -60,6 +60,11 @@ export interface ProductReviewDTO {
   createdAt: string;
 }
 
+export interface ProductOptionGroupDTO {
+  name: string;
+  values: string[];
+}
+
 export interface ProductDTO {
   id: string;
   name: string;
@@ -69,6 +74,7 @@ export interface ProductDTO {
   shortDescription: string;
   description: string;
   specifications: Record<string, string>;
+  optionGroups?: ProductOptionGroupDTO[];
   basePrice: number;
   discountPrice?: number | null;
   category: CategoryDTO;

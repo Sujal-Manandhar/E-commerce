@@ -168,7 +168,7 @@ export function ProductCard({ product }: { product: ProductDTO }) {
             </span>
           </div>
 
-          <h3 className="line-clamp-2 min-h-9 text-xs font-semibold leading-snug text-foreground sm:text-sm">
+          <h3 className="line-clamp-2 min-h-9 font-sans text-xs font-semibold leading-snug text-foreground sm:text-sm">
             <Link
               href={`/products/${product.slug}`}
               className="transition-colors hover:text-accent"

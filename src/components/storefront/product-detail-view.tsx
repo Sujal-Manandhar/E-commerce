@@ -27,6 +27,34 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { reviewSchema } from "@/validators/ecommerce";
 
+type DescriptionBlock =
+  | { type: "paragraph"; text: string }
+  | { type: "bullets"; items: string[] };
+
+function getDescriptionBlocks(description: string): DescriptionBlock[] {
+  const blocks: DescriptionBlock[] = [];
+  let bullets: string[] = [];
+  const flushBullets = () => {
+    if (bullets.length > 0) {
+      blocks.push({ type: "bullets", items: bullets });
+      bullets = [];
+    }
+  };
+
+  for (const line of description.split(/\r?\n/)) {
+    const bullet = line.trim().match(/^(?:[-*•]|\d+[.)])\s+(.+)$/);
+    if (bullet) {
+      bullets.push(bullet[1]);
+    } else {
+      flushBullets();
+      if (line.trim()) blocks.push({ type: "paragraph", text: line.trim() });
+    }
+  }
+
+  flushBullets();
+  return blocks;
+}
+
 export function ProductDetailView({
   product,
   relatedProducts,
@@ -48,6 +76,15 @@ export function ProductDetailView({
       ""
   );
   const [selectedSize, setSelectedSize] = useState<string>("");
+  const [selectedOptions, setSelectedOptions] = useState<Record<string, string>>(
+    () =>
+      Object.fromEntries(
+        (product.optionGroups ?? []).map((group) => [
+          group.name,
+          group.values[0] ?? "",
+        ])
+      )
+  );
   const [quantity, setQuantity] = useState(1);
   const [addedFeedback, setAddedFeedback] = useState(false);
 
@@ -73,6 +110,7 @@ export function ProductDetailView({
   const maxStock = activeVariant?.stockAvailable ?? 0;
   const inStock = maxStock > 0;
   const wishlisted = isWishlisted(product.id);
+  const descriptionBlocks = getDescriptionBlocks(product.description);
 
   useEffect(() => {
     if (!reviewSectionRef.current) return;
@@ -116,12 +154,19 @@ export function ProductDetailView({
         .split(",")[0]
         ?.trim() ||
       "";
-    const displayVariantName = colorPart
-      ? `${colorPart} / ${sizePart}`
-      : sizePart || activeVariant.name;
+    const optionSummary = Object.entries(selectedOptions)
+      .filter(([, value]) => value)
+      .map(([name, value]) => `${name}: ${value}`)
+      .join(" / ");
+    const displayVariantName = [
+      colorPart ? `${colorPart} / ${sizePart}` : sizePart || activeVariant.name,
+      optionSummary,
+    ]
+      .filter(Boolean)
+      .join(" / ");
 
     return {
-      id: `${product.id}-${activeVariant.id}-${sizePart}`,
+      id: `${product.id}-${activeVariant.id}-${sizePart}-${encodeURIComponent(optionSummary)}`,
       productId: product.id,
       productSlug: product.slug,
       productName: product.name,
@@ -295,7 +340,7 @@ export function ProductDetailView({
               </span>
             </div>
 
-            <h1 className="break-words text-lg font-semibold leading-snug text-foreground sm:text-xl lg:text-2xl">
+            <h1 className="break-words font-sans text-lg font-semibold leading-snug text-foreground sm:text-xl lg:text-2xl">
               {locale === "ne" && product.nameNe ? product.nameNe : product.name}
             </h1>
 
@@ -327,9 +372,19 @@ export function ProductDetailView({
             </div>
           </div>
 
-          <p className="text-sm leading-relaxed text-muted-foreground">
-            {product.description}
-          </p>
+          <div className="space-y-2 text-sm leading-relaxed text-muted-foreground">
+            {descriptionBlocks.map((block, index) =>
+              block.type === "bullets" ? (
+                <ul key={`bullets-${index}`} className="list-disc space-y-1 pl-5">
+                  {block.items.map((item, itemIndex) => (
+                    <li key={`${index}-${itemIndex}`}>{item}</li>
+                  ))}
+                </ul>
+              ) : (
+                <p key={`paragraph-${index}`}>{block.text}</p>
+              )
+            )}
+          </div>
 
           {/* Variant / Color / Size Selector */}
           {(() => {
@@ -349,6 +404,8 @@ export function ProductDetailView({
             const colors = Array.from(
               new Set(parsedVariants.map((p) => p.color).filter((c): c is string => Boolean(c)))
             );
+            const colorIsVolumeLabel =
+              colors.length === 1 && /^(liter|litre|volume)$/i.test(colors[0]);
             const sizes = Array.from(
               new Set(
                 parsedVariants
@@ -368,7 +425,7 @@ export function ProductDetailView({
 
             return (
               <div className="space-y-4">
-                {colors.length > 0 && (
+                {colors.length > 0 && !colorIsVolumeLabel && (
                   <div className="space-y-2">
                     <Label>
                       Color:{" "}
@@ -428,7 +485,7 @@ export function ProductDetailView({
                 {sizes.length > 0 && (
                   <div className="space-y-2">
                     <Label>
-                      Size:{" "}
+                      {colorIsVolumeLabel ? "Volume" : "Size"}:{" "}
                       <span className="font-semibold text-foreground">
                         {activeSize}
                       </span>
@@ -453,6 +510,21 @@ export function ProductDetailView({
                                 setSelectedVariantId(matchingVariant.id);
                                 setQuantity(1);
                               }
+                              const imageByLabel = product.images.findIndex(
+                                (image) =>
+                                  `${image.altText} ${image.url}`
+                                    .toLowerCase()
+                                    .includes(size.toLowerCase())
+                              );
+                              const imageByOrder =
+                                product.images.length === sizes.length
+                                  ? sizes.indexOf(size)
+                                  : -1;
+                              const imageIndex =
+                                imageByLabel >= 0 ? imageByLabel : imageByOrder;
+                              if (imageIndex >= 0) {
+                                setSelectedImageIdx(imageIndex);
+                              }
                             }}
                             className={`rounded-md border px-3.5 py-1.5 text-xs font-semibold transition-colors ${
                               isSelected
@@ -472,6 +544,42 @@ export function ProductDetailView({
               </div>
             );
           })()}
+
+          {(product.optionGroups ?? []).map((group) => (
+            <div key={group.name} className="space-y-2">
+              <Label>
+                {group.name}:{" "}
+                <span className="font-semibold text-foreground">
+                  {selectedOptions[group.name]}
+                </span>
+              </Label>
+              <div className="flex flex-wrap gap-2">
+                {group.values.map((value) => {
+                  const selected = selectedOptions[group.name] === value;
+                  return (
+                    <button
+                      key={value}
+                      type="button"
+                      aria-pressed={selected}
+                      onClick={() =>
+                        setSelectedOptions((previous) => ({
+                          ...previous,
+                          [group.name]: value,
+                        }))
+                      }
+                      className={`rounded-md border px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+                        selected
+                          ? "border-primary bg-primary text-primary-foreground"
+                          : "border-border bg-card text-foreground hover:bg-muted"
+                      }`}
+                    >
+                      {value}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
 
           {/* Quantity + Add to Cart + Buy Now */}
           <div className="space-y-4 pt-2">

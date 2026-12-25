@@ -15,7 +15,14 @@ export function CategoryThumbnail({
   sizes: string;
 }) {
   const [failed, setFailed] = useState(false);
-  const imageSrc = failed || !src ? fallbackSrc : src;
+  const selectedSrc = failed || !src ? fallbackSrc : src;
+  const imageSrc =
+    selectedSrc.startsWith("/") ||
+    selectedSrc.startsWith("http://") ||
+    selectedSrc.startsWith("https://") ||
+    selectedSrc.startsWith("data:")
+      ? selectedSrc
+      : `/${selectedSrc}`;
 
   return (
     <Image

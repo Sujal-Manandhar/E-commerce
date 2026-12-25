@@ -1,6 +1,14 @@
 "use client";
 
-import React, { createContext, useContext, useEffect, useMemo, useState } from "react";
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
+import gsap from "gsap";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { CartItemDTO } from "@/types/ecommerce";
 import type { SupportedLocale } from "@/lib/formatters";
@@ -31,7 +39,10 @@ interface CartContextValue {
 interface StoreContextValue {
   locale: SupportedLocale;
   setLocale: (locale: SupportedLocale) => void;
+  accountName: string | null;
+  setAccountName: (name: string | null) => void;
   wishlistIds: string[];
+  mergeWishlistIds: (ids: string[]) => void;
   toggleWishlist: (productId: string) => void;
   isWishlisted: (productId: string) => boolean;
 }
@@ -77,6 +88,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
   const [couponCode, setCouponCode] = useState<string | null>(null);
   const [shippingProvince, setShippingProvince] = useState<string>("Bagmati Province");
   const [locale, setLocaleState] = useState<SupportedLocale>("en");
+  const [accountName, setAccountName] = useState<string | null>(null);
   const [wishlistIds, setWishlistIds] = useState<string[]>([]);
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [hydrated, setHydrated] = useState(false);
@@ -117,12 +129,48 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
     localStorage.setItem(WISHLIST_STORAGE_KEY, JSON.stringify(wishlistIds));
   }, [wishlistIds, hydrated]);
 
+  const mergeWishlistIds = useCallback((ids: string[]) => {
+    setWishlistIds((current) => Array.from(new Set([...current, ...ids])));
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    async function loadAccountName() {
+      try {
+        const response = await fetch("/api/v1/account/profile");
+        if (response.status === 401) return;
+        if (!response.ok) {
+          throw new Error(`Account profile request failed (${response.status}).`);
+        }
+        const result = await response.json();
+        if (!result.success || typeof result.data?.name !== "string") {
+          throw new Error("Account profile response was invalid.");
+        }
+        if (active) setAccountName(result.data.name);
+      } catch (error) {
+        console.error("Unable to load account name for the site header.", error);
+      }
+    }
+    loadAccountName();
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const setLocale = (next: SupportedLocale) => {
     setLocaleState(next);
     localStorage.setItem(LOCALE_STORAGE_KEY, next);
   };
 
   const addItem = (incoming: CartItemDTO) => {
+    const el = document.getElementById("floating-cart-trigger");
+    if (el) {
+      gsap.fromTo(
+        el,
+        { scale: 1, x: 0 },
+        { scale: 1.18, x: -8, duration: 0.22, yoyo: true, repeat: 1, ease: "power2.out" }
+      );
+    }
     let nextQty = incoming.quantity;
     setItems((prev) => {
       const existing = prev.find((i) => i.variantId === incoming.variantId);
@@ -246,7 +294,16 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
   return (
     <QueryClientProvider client={queryClient}>
       <StoreContext.Provider
-        value={{ locale, setLocale, wishlistIds, toggleWishlist, isWishlisted }}
+        value={{
+          locale,
+          setLocale,
+          accountName,
+          setAccountName,
+          wishlistIds,
+          mergeWishlistIds,
+          toggleWishlist,
+          isWishlisted,
+        }}
       >
         <CartContext.Provider
           value={{

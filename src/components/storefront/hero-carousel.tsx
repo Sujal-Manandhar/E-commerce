@@ -130,14 +130,6 @@ export function HeroCarousel() {
               sizes="(max-width: 1024px) 100vw, 50vw"
               className="object-cover transition-all duration-500"
             />
-            <div className="absolute bottom-4 left-4 right-4 rounded-lg border border-border/70 bg-card/90 p-3.5 backdrop-blur-md">
-              <p className="text-[11px] font-semibold uppercase tracking-widest text-accent">
-                {slide.overlayLabel}
-              </p>
-              <p className="mt-0.5 text-sm font-medium text-foreground">
-                {slide.overlayText}
-              </p>
-            </div>
           </div>
 
           {/* Prev / Next Slide Buttons */}

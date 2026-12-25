@@ -102,6 +102,45 @@ async function main() {
     });
     categoryMap.set(cat.slug, created.id);
   }
+  const existingCategories = await prisma.productCategory.findMany({
+    where: { isActive: true },
+    select: { id: true, slug: true },
+  });
+  for (const category of existingCategories) {
+    categoryMap.set(category.slug, category.id);
+  }
+  const clothingCategoryId = categoryMap.get("clothing");
+  const menCategoryId = categoryMap.get("men");
+  const womenCategoryId = categoryMap.get("women");
+  const menClothingCategory = await prisma.productCategory.findFirst({
+    where: { name: "Men Clothing", isActive: true },
+    select: { id: true },
+  });
+  const womenClothingCategoryId = categoryMap.get("women-clothing");
+  if (clothingCategoryId && menCategoryId) {
+    await prisma.productCategory.update({
+      where: { id: menCategoryId },
+      data: { parentId: clothingCategoryId },
+    });
+  }
+  if (clothingCategoryId && womenCategoryId) {
+    await prisma.productCategory.update({
+      where: { id: womenCategoryId },
+      data: { parentId: clothingCategoryId },
+    });
+  }
+  if (menCategoryId && menClothingCategory) {
+    await prisma.productCategory.update({
+      where: { id: menClothingCategory.id },
+      data: { parentId: menCategoryId },
+    });
+  }
+  if (womenCategoryId && womenClothingCategoryId) {
+    await prisma.productCategory.update({
+      where: { id: womenClothingCategoryId },
+      data: { parentId: womenCategoryId },
+    });
+  }
 
   // 4. Products, Images, Variants & Inventory
   for (const prod of INITIAL_PRODUCTS) {
@@ -112,7 +151,45 @@ async function main() {
       where: { slug: prod.slug },
     });
 
-    if (!existingProduct) {
+    if (existingProduct && existingProduct.sku !== prod.sku) {
+      console.warn(
+        `Skipping seed product "${prod.name}" because its slug belongs to another SKU.`
+      );
+      continue;
+    }
+
+    let syncedProductId = existingProduct?.id;
+
+    if (existingProduct) {
+      await prisma.product.update({
+        where: { id: existingProduct.id },
+        data: {
+          name: prod.name,
+          nameNe: prod.nameNe,
+          sku: prod.sku,
+          shortDescription: prod.shortDescription,
+          description: prod.description,
+          specifications: prod.specifications,
+          basePrice: prod.basePrice,
+          discountPrice: prod.discountPrice,
+          categoryId,
+          isFeatured: prod.isFeatured,
+          isBestSeller: prod.isBestSeller,
+          isNewArrival: prod.isNewArrival,
+          ratingAvg: prod.ratingAvg,
+          reviewCount: prod.reviewCount,
+          images: {
+            deleteMany: {},
+            create: prod.images.map((img) => ({
+              url: img.url,
+              altText: img.altText,
+              isPrimary: img.isPrimary,
+              sortOrder: img.sortOrder,
+            })),
+          },
+        },
+      });
+    } else {
       const createdProduct = await prisma.product.create({
         data: {
           name: prod.name,
@@ -157,19 +234,58 @@ async function main() {
         },
       });
 
-      if (prod.reviews && prod.reviews.length > 0) {
-        const firstReview = prod.reviews[0];
-        await prisma.review.create({
-          data: {
-            productId: createdProduct.id,
-            userId: demoCustomer.id,
-            rating: firstReview.rating,
-            title: firstReview.title,
-            comment: firstReview.comment,
-            verifiedPurchase: true,
-            isApproved: true,
+      syncedProductId = createdProduct.id;
+    }
+
+    if (syncedProductId && prod.reviews && prod.reviews.length > 0) {
+      for (const [reviewIndex, seedReview] of prod.reviews.entries()) {
+        let reviewUserId = demoCustomer.id;
+        if (reviewIndex > 0) {
+          const reviewEmail = `review-${prod.slug}-${reviewIndex}@shopify.com.np`;
+          const reviewUser = await prisma.user.upsert({
+            where: { email: reviewEmail },
+            update: { name: seedReview.authorName },
+            create: {
+              email: reviewEmail,
+              name: seedReview.authorName,
+              roleId: customerRole.id,
+              emailVerified: new Date(),
+            },
+          });
+          reviewUserId = reviewUser.id;
+        }
+
+        const existingReview = await prisma.review.findFirst({
+          where: {
+            productId: syncedProductId,
+            userId: reviewUserId,
           },
         });
+
+        if (existingReview) {
+          await prisma.review.update({
+            where: { id: existingReview.id },
+            data: {
+              rating: seedReview.rating,
+              title: seedReview.title,
+              comment: seedReview.comment,
+              verifiedPurchase: true,
+              isApproved: true,
+            },
+          });
+        } else {
+          await prisma.review.create({
+            data: {
+              productId: syncedProductId,
+              userId: reviewUserId,
+              rating: seedReview.rating,
+              title: seedReview.title,
+              comment: seedReview.comment,
+              verifiedPurchase: true,
+              isApproved: true,
+            },
+          });
+        }
       }
     }
   }

@@ -106,7 +106,8 @@ export default function CartPage() {
                 <div className="space-y-1">
                   <Link
                     href={`/products/${item.productSlug}`}
-                    className="font-display text-lg font-semibold text-foreground hover:text-accent"
+                    className="line-clamp-2 text-sm font-semibold leading-snug text-foreground hover:text-accent"
+                    title={item.productName}
                   >
                     {item.productName}
                   </Link>

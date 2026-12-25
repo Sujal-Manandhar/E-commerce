@@ -141,6 +141,7 @@ interface AdminReviewRow {
 export function AdminDashboard() {
   const [overview, setOverview] = useState<OverviewData | null>(null);
   const [products, setProducts] = useState<AdminProductRow[]>([]);
+  const [productSearch, setProductSearch] = useState("");
   const [categories, setCategories] = useState<AdminCategoryRow[]>([]);
   const [orders, setOrders] = useState<AdminOrderRow[]>([]);
   const [customers, setCustomers] = useState<AdminCustomerRow[]>([]);
@@ -161,6 +162,13 @@ export function AdminDashboard() {
   const [prodShortDesc, setProdShortDesc] = useState("");
   const [prodDesc, setProdDesc] = useState("");
 
+  const normalizedProductSearch = productSearch.trim().toLowerCase();
+  const filteredAdminProducts = products.filter((product) =>
+    `${product.name} ${product.sku} ${product.categoryName}`
+      .toLowerCase()
+      .includes(normalizedProductSearch)
+  );
+
   // Order tracking inputs map
   const [trackingDrafts, setTrackingDrafts] = useState<
     Record<string, { carrierName: string; trackingNumber: string }>
@@ -168,6 +176,7 @@ export function AdminDashboard() {
 
   // Add Category state
   const [catName, setCatName] = useState("");
+  const [catParentId, setCatParentId] = useState("");
   const [selectedPreset, setSelectedPreset] = useState(INDUSTRY_PRESETS[0].key);
   const [importingPreset, setImportingPreset] = useState(false);
 
@@ -300,6 +309,7 @@ export function AdminDashboard() {
   // Edit product modal state
   const [editingProduct, setEditingProduct] = useState<any | null>(null);
   const [editName, setEditName] = useState("");
+  const [editCategoryId, setEditCategoryId] = useState("");
   const [editDesc, setEditDesc] = useState("");
   const [editPrice, setEditPrice] = useState("");
   const [editDiscount, setEditDiscount] = useState("");
@@ -308,7 +318,7 @@ export function AdminDashboard() {
     { id?: string; color: string; size: string; stock: string }[]
   >([]);
   const [editSpecs, setEditSpecs] = useState<{ key: string; value: string }[]>([]);
-  const [editImages, setEditImages] = useState<string[]>([]);
+  const [editImages, setEditImages] = useState<{ url: string; altText: string }[]>([]);
   const [newImageUrl, setNewImageUrl] = useState("");
   const [uploadingEditImage, setUploadingEditImage] = useState(false);
   const [savingEdit, setSavingEdit] = useState(false);
@@ -316,6 +326,7 @@ export function AdminDashboard() {
   const openEditProduct = (prod: any) => {
     setEditingProduct(prod);
     setEditName(prod.name ?? "");
+    setEditCategoryId(prod.categoryId ?? categories[0]?.id ?? "");
     setEditDesc(prod.description ?? "");
     setEditPrice(String(prod.basePrice ?? ""));
     setEditDiscount(prod.discountPrice ? String(prod.discountPrice) : "");
@@ -341,7 +352,12 @@ export function AdminDashboard() {
         value: String(value),
       }))
     );
-    setEditImages((prod.images ?? []).map((img: any) => img.url));
+    setEditImages(
+      (prod.images ?? []).map((img: any) => ({
+        url: img.url,
+        altText: img.altText ?? "",
+      }))
+    );
     setNewImageUrl("");
   };
 
@@ -364,7 +380,10 @@ export function AdminDashboard() {
       );
       const validUrls = uploadedUrls.filter((u): u is string => Boolean(u));
       if (validUrls.length > 0) {
-        setEditImages((prev) => [...prev, ...validUrls]);
+        setEditImages((prev) => [
+          ...prev,
+          ...validUrls.map((url) => ({ url, altText: "" })),
+        ]);
         notify(`Uploaded ${validUrls.length} image${validUrls.length > 1 ? "s" : ""}.`);
       } else {
         notify("Failed to upload image(s).");
@@ -391,6 +410,7 @@ export function AdminDashboard() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           name: editName.trim(),
+          categoryId: editCategoryId || undefined,
           description: editDesc.trim() || undefined,
           specifications: specsRecord,
           basePrice: Number(editPrice),
@@ -402,9 +422,9 @@ export function AdminDashboard() {
             size: v.size.trim() || "Standard",
             stock: Math.max(0, Number(v.stock) || 0),
           })),
-          images: editImages.map((url, idx) => ({
-            url,
-            altText: editName.trim(),
+          images: editImages.map((img, idx) => ({
+            url: img.url,
+            altText: img.altText.trim() || editName.trim(),
             isPrimary: idx === 0,
           })),
         }),
@@ -491,10 +511,14 @@ export function AdminDashboard() {
     const res = await fetch("/api/v1/admin/categories", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name: catName }),
+      body: JSON.stringify({
+        name: catName,
+        parentId: catParentId || undefined,
+      }),
     });
     if (res.ok) {
       setCatName("");
+      setCatParentId("");
       notify("Category added.");
       loadAll();
     }
@@ -603,16 +627,30 @@ export function AdminDashboard() {
     }
   };
 
-  const handleRenameCategory = async (id: string, currentName: string) => {
-    const nextName = window.prompt("Enter new category name:", currentName);
-    if (!nextName || !nextName.trim() || nextName.trim() === currentName) return;
-    const res = await fetch(`/api/v1/admin/categories/${id}`, {
+  const [editingCategory, setEditingCategory] = useState<any | null>(null);
+  const [editCatName, setEditCatName] = useState("");
+  const [editCatParentId, setEditCatParentId] = useState("");
+
+  const openEditCategory = (cat: any) => {
+    setEditingCategory(cat);
+    setEditCatName(cat.name ?? "");
+    setEditCatParentId(cat.parentId ?? "");
+  };
+
+  const handleSaveCategoryEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingCategory || !editCatName.trim()) return;
+    const res = await fetch(`/api/v1/admin/categories/${editingCategory.id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name: nextName.trim() }),
+      body: JSON.stringify({
+        name: editCatName.trim(),
+        parentId: editCatParentId || null,
+      }),
     });
     if (res.ok) {
       notify("Category updated.");
+      setEditingCategory(null);
       loadAll();
     } else {
       notify("Failed to update category.");
@@ -932,10 +970,19 @@ export function AdminDashboard() {
             </form>
 
             <Card className="lg:col-span-8">
-              <CardHeader>
+              <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3">
                 <CardTitle className="font-display text-2xl">
-                  Catalog &amp; Inventory ({products.length})
+                  Catalog &amp; Inventory ({filteredAdminProducts.length}
+                  {normalizedProductSearch ? ` of ${products.length}` : ""})
                 </CardTitle>
+                <Input
+                  type="search"
+                  value={productSearch}
+                  onChange={(event) => setProductSearch(event.target.value)}
+                  placeholder="Search products, SKU, or category..."
+                  aria-label="Search products by name, SKU, or category"
+                  className="w-full sm:max-w-xs"
+                />
               </CardHeader>
               <CardContent>
                 <Table>
@@ -949,7 +996,19 @@ export function AdminDashboard() {
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {products.map((prod) => {
+                    {filteredAdminProducts.length === 0 ? (
+                      <TableRow>
+                        <TableCell
+                          colSpan={5}
+                          className="py-8 text-center text-muted-foreground"
+                        >
+                          {normalizedProductSearch
+                            ? `No products match "${productSearch.trim()}".`
+                            : "No products yet."}
+                        </TableCell>
+                      </TableRow>
+                    ) : (
+                    filteredAdminProducts.map((prod) => {
                       const firstVar = prod.variants[0];
                       return (
                         <TableRow key={prod.id}>
@@ -1027,7 +1086,8 @@ export function AdminDashboard() {
                           </TableCell>
                         </TableRow>
                       );
-                    })}
+                    })
+                    )}
                   </TableBody>
                 </Table>
               </CardContent>
@@ -1079,6 +1139,21 @@ export function AdminDashboard() {
                   required
                 />
               </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="cat-parent">Parent Category (Optional)</Label>
+                <Select
+                  id="cat-parent"
+                  value={catParentId}
+                  onChange={(e) => setCatParentId(e.target.value)}
+                >
+                  <option value="">None (Top-Level Category)</option>
+                  {categories.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </Select>
+              </div>
               <Button type="submit">Create Category</Button>
             </form>
             </div>
@@ -1114,7 +1189,7 @@ export function AdminDashboard() {
                               type="button"
                               size="sm"
                               variant="outline"
-                              onClick={() => handleRenameCategory(cat.id, cat.name)}
+                              onClick={() => openEditCategory(cat)}
                             >
                               <Pencil className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
                               Edit
@@ -1565,6 +1640,72 @@ export function AdminDashboard() {
         </Tabs>
       )}
 
+      {/* Edit Category Modal */}
+      {editingCategory && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Edit Category"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-xs"
+        >
+          <div className="w-full max-w-md rounded-xl border border-border bg-card p-6 shadow-2xl">
+            <div className="flex items-center justify-between border-b border-border pb-3">
+              <h2 className="font-display text-xl font-semibold text-foreground">
+                Edit Category
+              </h2>
+              <button
+                type="button"
+                onClick={() => setEditingCategory(null)}
+                aria-label="Close edit category modal"
+                className="rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
+            <form onSubmit={handleSaveCategoryEdit} className="mt-4 space-y-4">
+              <div className="space-y-1.5">
+                <Label htmlFor="edit-cat-name">Category Name</Label>
+                <Input
+                  id="edit-cat-name"
+                  value={editCatName}
+                  onChange={(e) => setEditCatName(e.target.value)}
+                  required
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="edit-cat-parent">Parent Category</Label>
+                <Select
+                  id="edit-cat-parent"
+                  value={editCatParentId}
+                  onChange={(e) => setEditCatParentId(e.target.value)}
+                >
+                  <option value="">None (Top-Level Category)</option>
+                  {categories
+                    .filter((c) => c.id !== editingCategory.id)
+                    .map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name}
+                      </option>
+                    ))}
+                </Select>
+              </div>
+              <div className="flex justify-end gap-2 border-t border-border pt-4">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setEditingCategory(null)}
+                >
+                  Cancel
+                </Button>
+                <Button type="submit" variant="accent">
+                  Save Changes
+                </Button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
       {/* Edit Product Modal */}
       {editingProduct && (
         <div
@@ -1589,14 +1730,30 @@ export function AdminDashboard() {
             </div>
 
             <form onSubmit={handleSaveProductEdit} className="mt-4 space-y-4">
-              <div className="space-y-1.5">
-                <Label htmlFor="edit-prod-name">Product Name</Label>
-                <Input
-                  id="edit-prod-name"
-                  value={editName}
-                  onChange={(e) => setEditName(e.target.value)}
-                  required
-                />
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <Label htmlFor="edit-prod-name">Product Name</Label>
+                  <Input
+                    id="edit-prod-name"
+                    value={editName}
+                    onChange={(e) => setEditName(e.target.value)}
+                    required
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="edit-prod-category">Category</Label>
+                  <Select
+                    id="edit-prod-category"
+                    value={editCategoryId}
+                    onChange={(e) => setEditCategoryId(e.target.value)}
+                  >
+                    {categories.map((cat) => (
+                      <option key={cat.id} value={cat.id}>
+                        {cat.name}
+                      </option>
+                    ))}
+                  </Select>
+                </div>
               </div>
 
               <div className="grid grid-cols-3 gap-3">
@@ -1794,29 +1951,44 @@ export function AdminDashboard() {
               <div className="space-y-2 border-t border-border pt-3">
                 <Label>Product Images (first image is primary)</Label>
                 {editImages.length > 0 && (
-                  <div className="grid grid-cols-4 gap-2">
-                    {editImages.map((url, idx) => (
+                  <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+                    {editImages.map((img, idx) => (
                       <div
-                        key={`${url}-${idx}`}
-                        className="group relative aspect-square overflow-hidden rounded-md border border-border bg-white p-1"
+                        key={`${img.url}-${idx}`}
+                        className="flex flex-col gap-1 rounded-md border border-border bg-white p-1"
                       >
-                        <img
-                          src={url}
-                          alt={`Product ${idx + 1}`}
-                          className="h-full w-full object-contain"
-                        />
-                        <button
-                          type="button"
-                          onClick={() =>
+                        <div className="group relative aspect-square overflow-hidden rounded bg-muted">
+                          <img
+                            src={img.url}
+                            alt={img.altText || `Product ${idx + 1}`}
+                            className="h-full w-full object-contain"
+                          />
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setEditImages((prev) =>
+                                prev.filter((_, i) => i !== idx)
+                              )
+                            }
+                            aria-label="Remove image"
+                            className="absolute right-1 top-1 rounded-full bg-destructive p-1 text-white shadow-xs"
+                          >
+                            <X className="h-3 w-3" aria-hidden="true" />
+                          </button>
+                        </div>
+                        <Input
+                          type="text"
+                          placeholder="Color (e.g. Red)"
+                          value={img.altText}
+                          onChange={(e) =>
                             setEditImages((prev) =>
-                              prev.filter((_, i) => i !== idx)
+                              prev.map((item, i) =>
+                                i === idx ? { ...item, altText: e.target.value } : item
+                              )
                             )
                           }
-                          aria-label="Remove image"
-                          className="absolute right-1 top-1 rounded-full bg-destructive p-1 text-white shadow-xs"
-                        >
-                          <X className="h-3 w-3" aria-hidden="true" />
-                        </button>
+                          className="h-7 px-1.5 text-[11px]"
+                        />
                       </div>
                     ))}
                   </div>
@@ -1849,7 +2021,10 @@ export function AdminDashboard() {
                       variant="outline"
                       onClick={() => {
                         if (newImageUrl.trim()) {
-                          setEditImages((prev) => [...prev, newImageUrl.trim()]);
+                          setEditImages((prev) => [
+                            ...prev,
+                            { url: newImageUrl.trim(), altText: "" },
+                          ]);
                           setNewImageUrl("");
                         }
                       }}

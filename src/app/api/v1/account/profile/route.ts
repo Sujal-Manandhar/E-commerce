@@ -15,6 +15,20 @@ const profileUpdateSchema = z.object({
   preferredLanguage: z.enum(["en", "ne"]).optional(),
 });
 
+export async function GET() {
+  try {
+    const session = await requireSession();
+    const user = await prisma.user.findUnique({
+      where: { id: session.sub },
+      select: { name: true },
+    });
+    if (!user) throw new Error("UNAUTHORIZED");
+    return ok(user);
+  } catch (err) {
+    return handleApiError(err);
+  }
+}
+
 export async function PATCH(req: NextRequest) {
   try {
     const session = await requireSession();

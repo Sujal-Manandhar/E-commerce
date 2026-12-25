@@ -120,17 +120,17 @@ export function SiteFooter() {
           {/* Contact Info */}
           <div>
             <h3 className="font-sans text-xs font-semibold uppercase tracking-widest text-white/60">
-              Contact Kathmandu Studio
+              Contact Hetauda Studio
             </h3>
             <ul className="mt-4 space-y-3 text-sm text-white/85">
               <li className="flex items-start gap-2.5">
                 <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-[#D97706]" aria-hidden="true" />
-                <span>Jhamsikhel, Lalitpur Ward 3, Bagmati Province, Nepal</span>
+                <span>Makwanpur, Hetauda-10, Bagmati Province, Nepal</span>
               </li>
               <li className="flex items-center gap-2.5">
                 <Phone className="h-4 w-4 shrink-0 text-[#D97706]" aria-hidden="true" />
-                <a href="tel:+977015524000" className="hover:text-white">
-                  +977-01-5524000
+                <a href="tel:+9779814277220" className="hover:text-white">
+                  +977-9814277220
                 </a>
               </li>
               <li className="flex items-center gap-2.5">

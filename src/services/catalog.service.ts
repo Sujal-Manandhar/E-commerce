@@ -27,6 +27,7 @@ export async function listCategories(): Promise<CategoryDTO[]> {
     slug: c.slug,
     description: c.description,
     imageUrl: c.imageUrl,
+    parentId: c.parentId,
     productCount: c._count.products,
   }));
 }
@@ -126,6 +127,7 @@ export async function listProducts(params: ProductFilterParams = {}) {
           name: p.category.name,
           nameNe: p.category.nameNe,
           slug: p.category.slug,
+          parentId: p.category.parentId,
           description: p.category.description,
           imageUrl: p.category.imageUrl,
         },

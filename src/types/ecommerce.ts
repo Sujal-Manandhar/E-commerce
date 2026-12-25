@@ -25,6 +25,7 @@ export interface CategoryDTO {
   name: string;
   nameNe?: string | null;
   slug: string;
+  parentId?: string | null;
   description?: string | null;
   imageUrl?: string | null;
   productCount?: number;

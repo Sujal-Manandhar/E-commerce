@@ -14,7 +14,6 @@ import {
   User as UserIcon,
 } from "lucide-react";
 import { useStore } from "@/components/providers/app-providers";
-import { INITIAL_PRODUCTS } from "@/lib/catalog-data";
 import { formatDateTime, formatNPR } from "@/lib/formatters";
 import { NEPAL_PROVINCES, getDistrictsByProvince } from "@/lib/nepal-locations";
 import { ProductCard } from "@/components/storefront/product-card";
@@ -32,7 +31,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import type { AddressDTO, OrderDTO } from "@/types/ecommerce";
+import type { AddressDTO, OrderDTO, ProductDTO } from "@/types/ecommerce";
 
 const ORDER_LIFECYCLE_LABELS = [
   "PENDING_PAYMENT",
@@ -44,9 +43,23 @@ const ORDER_LIFECYCLE_LABELS = [
   "DELIVERED",
 ] as const;
 
+const ACCOUNT_TAB_VALUES = [
+  "orders",
+  "profile",
+  "addresses",
+  "payments",
+  "wishlist",
+  "security",
+] as const;
+type AccountTab = (typeof ACCOUNT_TAB_VALUES)[number];
+
+function getAccountTab(value: string | null): AccountTab {
+  return ACCOUNT_TAB_VALUES.find((tab) => tab === value) ?? "orders";
+}
+
 export default function AccountPage() {
   const router = useRouter();
-  const { wishlistIds, locale } = useStore();
+  const { wishlistIds, mergeWishlistIds, setAccountName, locale } = useStore();
   const [user, setUser] = useState<{
     id: string;
     name: string;
@@ -56,8 +69,12 @@ export default function AccountPage() {
   } | null>(null);
   const [orders, setOrders] = useState<OrderDTO[]>([]);
   const [addresses, setAddresses] = useState<AddressDTO[]>([]);
+  const [wishlistCatalog, setWishlistCatalog] = useState<ProductDTO[]>([]);
+  const [wishlistLoading, setWishlistLoading] = useState(true);
+  const [wishlistError, setWishlistError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [activeTab, setActiveTab] = useState<AccountTab>("orders");
 
   // Address form state
   const [addrProvince, setAddrProvince] = useState("Bagmati Province");
@@ -79,6 +96,16 @@ export default function AccountPage() {
   const [newPassword, setNewPassword] = useState("");
 
   useEffect(() => {
+    const syncTabWithUrl = () => {
+      const requestedTab = new URLSearchParams(window.location.search).get("tab");
+      setActiveTab(getAccountTab(requestedTab));
+    };
+    syncTabWithUrl();
+    window.addEventListener("popstate", syncTabWithUrl);
+    return () => window.removeEventListener("popstate", syncTabWithUrl);
+  }, []);
+
+  useEffect(() => {
     let active = true;
     async function loadAccount() {
       try {
@@ -87,6 +114,7 @@ export default function AccountPage() {
           const json = await res.json();
           if (active && json.success) {
             setUser(json.data.user);
+            setAccountName(json.data.user?.name ?? null);
             setProfileName(json.data.user?.name ?? "");
             setProfilePhone(json.data.user?.phone ?? "");
             setOrders(json.data.orders ?? []);
@@ -105,13 +133,61 @@ export default function AccountPage() {
     };
   }, []);
 
-  const wishlistedProducts = INITIAL_PRODUCTS.filter((p) =>
+  useEffect(() => {
+    let active = true;
+
+    async function loadWishlist() {
+      try {
+        const [wishlistResponse, productsResponse] = await Promise.all([
+          fetch("/api/v1/account/wishlist"),
+          fetch("/api/v1/products?limit=50"),
+        ]);
+        if (!productsResponse.ok) {
+          throw new Error(
+            `Product catalog request failed (${productsResponse.status}).`
+          );
+        }
+        const productsResult = await productsResponse.json();
+        if (!productsResult.success || !Array.isArray(productsResult.data)) {
+          throw new Error("Product catalog response was invalid.");
+        }
+        if (active) setWishlistCatalog(productsResult.data);
+
+        if (wishlistResponse.status === 401) return;
+        if (!wishlistResponse.ok) {
+          throw new Error(`Wishlist request failed (${wishlistResponse.status}).`);
+        }
+        const wishlistResult = await wishlistResponse.json();
+        if (!wishlistResult.success || !Array.isArray(wishlistResult.data)) {
+          throw new Error("Wishlist response was invalid.");
+        }
+        if (active) mergeWishlistIds(wishlistResult.data);
+      } catch (error) {
+        console.error("Unable to load account wishlist.", error);
+        if (active) {
+          setWishlistError(
+            "Unable to load your wishlist. Please refresh and try again."
+          );
+        }
+      } finally {
+        if (active) setWishlistLoading(false);
+      }
+    }
+
+    loadWishlist();
+    return () => {
+      active = false;
+    };
+  }, [mergeWishlistIds]);
+
+  const wishlistedProducts = wishlistCatalog.filter((p) =>
     wishlistIds.includes(p.id)
   );
 
   const handleLogout = async () => {
     await fetch("/api/v1/auth/logout", { method: "POST" }).catch(() => null);
     setUser(null);
+    setAccountName(null);
     router.push("/auth/login");
   };
 
@@ -182,6 +258,7 @@ export default function AccountPage() {
     if (res && res.ok) {
       const json = await res.json();
       setUser((prev) => (prev ? { ...prev, ...json.data } : prev));
+      setAccountName(json.data?.name ?? profileName);
       setStatusMessage("Profile information updated.");
     } else {
       const json = await res?.json().catch(() => null);
@@ -252,7 +329,17 @@ export default function AccountPage() {
         </div>
       )}
 
-      <Tabs defaultValue="orders" className="mt-8">
+      <Tabs
+        value={activeTab}
+        onValueChange={(value) => {
+          const nextTab = getAccountTab(value);
+          setActiveTab(nextTab);
+          const url = new URL(window.location.href);
+          url.searchParams.set("tab", nextTab);
+          window.history.replaceState(null, "", url);
+        }}
+        className="mt-8"
+      >
         <TabsList className="flex h-auto flex-wrap gap-1">
           <TabsTrigger value="orders" className="gap-1.5">
             <Package className="h-3.5 w-3.5" aria-hidden="true" />
@@ -716,7 +803,18 @@ export default function AccountPage() {
 
         {/* Wishlist Tab */}
         <TabsContent value="wishlist">
-          {wishlistedProducts.length === 0 ? (
+          {wishlistLoading ? (
+            <div className="rounded-lg border border-border bg-card p-10 text-center text-sm text-muted-foreground">
+              Loading your wishlist...
+            </div>
+          ) : wishlistError ? (
+            <div
+              role="alert"
+              className="rounded-lg border border-destructive bg-card p-6 text-sm text-destructive"
+            >
+              {wishlistError}
+            </div>
+          ) : wishlistedProducts.length === 0 ? (
             <div className="rounded-lg border border-border bg-card p-10 text-center">
               <p className="text-sm text-muted-foreground">
                 Your wishlist is empty. Tap the heart icon on any product to save it here.

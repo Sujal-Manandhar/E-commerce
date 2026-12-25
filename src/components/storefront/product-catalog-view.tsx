@@ -9,8 +9,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
+import { getCategoryDepth, matchesCategory } from "@/lib/catalog-filters";
 
-const PAGE_SIZE = 8;
+const PAGE_SIZE = 50;
 
 export function ProductCatalogView({
   products,
@@ -33,7 +34,39 @@ export function ProductCatalogView({
   const [minPrice, setMinPrice] = useState("");
   const [maxPrice, setMaxPrice] = useState("");
   const [inStockOnly, setInStockOnly] = useState(false);
+  const [onSaleOnly, setOnSaleOnly] = useState(false);
+  const [minRating, setMinRating] = useState<number>(0);
+  const [selectedColor, setSelectedColor] = useState<string>("all");
+  const [selectedSize, setSelectedSize] = useState<string>("all");
   const [featuredOnly, setFeaturedOnly] = useState(initialFeatured);
+
+  const { availableColors, availableSizes } = useMemo(() => {
+    const colors = new Set<string>();
+    const sizes = new Set<string>();
+    for (const p of products) {
+      for (const v of p.variants) {
+        const parts = v.name.split("/").map((s) => s.trim());
+        if (parts.length >= 2) {
+          if (parts[0]) colors.add(parts[0]);
+          parts[1]
+            .split(",")
+            .map((s) => s.trim())
+            .filter((s) => s && s.toLowerCase() !== "standard")
+            .forEach((s) => sizes.add(s));
+        } else if (v.name && v.name.toLowerCase() !== "standard") {
+          v.name
+            .split(",")
+            .map((s) => s.trim())
+            .filter((s) => s && s.toLowerCase() !== "standard")
+            .forEach((s) => sizes.add(s));
+        }
+      }
+    }
+    return {
+      availableColors: Array.from(colors),
+      availableSizes: Array.from(sizes),
+    };
+  }, [products]);
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
 
@@ -43,11 +76,23 @@ export function ProductCatalogView({
     const max = maxPrice ? Number(maxPrice) : Number.POSITIVE_INFINITY;
 
     const list = products.filter((p) => {
-      if (selectedCategory !== "all" && p.category.slug !== selectedCategory) {
-        return false;
-      }
+      if (!matchesCategory(p, selectedCategory, categories)) return false;
       if (featuredOnly && !p.isFeatured) return false;
       if (inStockOnly && p.totalStock <= 0) return false;
+      if (onSaleOnly && !p.discountPrice) return false;
+      if (minRating > 0 && p.ratingAvg < minRating) return false;
+      if (selectedColor !== "all") {
+        const hasColor = p.variants.some((v) =>
+          v.name.toLowerCase().includes(selectedColor.toLowerCase())
+        );
+        if (!hasColor) return false;
+      }
+      if (selectedSize !== "all") {
+        const hasSize = p.variants.some((v) =>
+          v.name.toLowerCase().includes(selectedSize.toLowerCase())
+        );
+        if (!hasSize) return false;
+      }
 
       const activePrice = p.discountPrice ?? p.basePrice;
       if (activePrice < min || activePrice > max) return false;
@@ -79,10 +124,15 @@ export function ProductCatalogView({
     });
   }, [
     products,
+    categories,
     query,
     selectedCategory,
     featuredOnly,
     inStockOnly,
+    onSaleOnly,
+    minRating,
+    selectedColor,
+    selectedSize,
     minPrice,
     maxPrice,
     sortBy,
@@ -98,6 +148,10 @@ export function ProductCatalogView({
     setMinPrice("");
     setMaxPrice("");
     setInStockOnly(false);
+    setOnSaleOnly(false);
+    setMinRating(0);
+    setSelectedColor("all");
+    setSelectedSize("all");
     setFeaturedOnly(false);
     setVisibleCount(PAGE_SIZE);
     router.replace("/products");
@@ -139,10 +193,17 @@ export function ProductCatalogView({
               type="button"
               onClick={() => setSelectedCategory(cat.slug)}
               className={`rounded-md px-3 py-2 text-left text-sm transition-colors ${
+                getCategoryDepth(cat, categories) > 0
+                  ? "border-l border-border"
+                  : ""
+              } ${
                 selectedCategory === cat.slug
                   ? "bg-primary font-medium text-primary-foreground"
                   : "text-foreground hover:bg-muted"
               }`}
+              style={{
+                marginLeft: `${getCategoryDepth(cat, categories) * 12}px`,
+              }}
             >
               {cat.name}
             </button>
@@ -203,26 +264,84 @@ export function ProductCatalogView({
           />
           Featured edit only
         </label>
+        <label className="flex items-center gap-2.5 text-sm text-foreground">
+          <input
+            type="checkbox"
+            checked={onSaleOnly}
+            onChange={(e) => setOnSaleOnly(e.target.checked)}
+            className="h-4 w-4 rounded border-input accent-primary"
+          />
+          On Sale / Discounted
+        </label>
+        <label className="flex items-center gap-2.5 text-sm text-foreground">
+          <input
+            type="checkbox"
+            checked={minRating >= 4}
+            onChange={(e) => setMinRating(e.target.checked ? 4 : 0)}
+            className="h-4 w-4 rounded border-input accent-primary"
+          />
+          4★ &amp; Up
+        </label>
       </div>
+
+      {availableColors.length > 0 && (
+        <div className="space-y-2 border-t border-border pt-4">
+          <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+            Color
+          </p>
+          <div className="flex flex-wrap gap-1.5">
+            {availableColors.map((color) => (
+              <button
+                key={color}
+                type="button"
+                onClick={() =>
+                  setSelectedColor((prev) => (prev === color ? "all" : color))
+                }
+                className={`rounded-md border px-2.5 py-1 text-xs font-medium transition-colors ${
+                  selectedColor === color
+                    ? "border-primary bg-primary text-primary-foreground"
+                    : "border-border bg-background text-foreground hover:bg-muted"
+                }`}
+              >
+                {color}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {availableSizes.length > 0 && (
+        <div className="space-y-2 border-t border-border pt-4">
+          <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+            Size
+          </p>
+          <div className="flex flex-wrap gap-1.5">
+            {availableSizes.map((size) => (
+              <button
+                key={size}
+                type="button"
+                onClick={() =>
+                  setSelectedSize((prev) => (prev === size ? "all" : size))
+                }
+                className={`rounded-md border px-2.5 py-1 text-xs font-medium transition-colors ${
+                  selectedSize === size
+                    ? "border-primary bg-primary text-primary-foreground"
+                    : "border-border bg-background text-foreground hover:bg-muted"
+                }`}
+              >
+                {size}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
       {/* Header & Controls */}
-      <div className="flex flex-col justify-between gap-4 border-b border-border pb-6 md:flex-row md:items-end">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-accent">
-            Catalog
-          </p>
-          <h1 className="mt-1 font-display text-3xl font-semibold text-foreground sm:text-4xl">
-            Curated Collection
-          </h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Showing {visibleProducts.length} of {filteredProducts.length} products
-          </p>
-        </div>
-
+      <div className="flex flex-col justify-end gap-4 pb-2 md:flex-row md:items-end">
         <div className="flex flex-wrap items-center gap-3">
           <div className="relative flex-1 sm:w-64 sm:flex-none">
             <Search
@@ -306,7 +425,7 @@ export function ProductCatalogView({
             </div>
           ) : (
             <>
-              <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 xl:grid-cols-3">
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
                 {visibleProducts.map((product) => (
                   <ProductCard key={product.id} product={product} />
                 ))}
@@ -327,7 +446,77 @@ export function ProductCatalogView({
             </>
           )}
         </div>
+        <label className="flex items-center gap-2.5 text-sm text-foreground">
+          <input
+            type="checkbox"
+            checked={onSaleOnly}
+            onChange={(e) => setOnSaleOnly(e.target.checked)}
+            className="h-4 w-4 rounded border-input accent-primary"
+          />
+          On Sale / Discounted
+        </label>
+        <label className="flex items-center gap-2.5 text-sm text-foreground">
+          <input
+            type="checkbox"
+            checked={minRating >= 4}
+            onChange={(e) => setMinRating(e.target.checked ? 4 : 0)}
+            className="h-4 w-4 rounded border-input accent-primary"
+          />
+          4★ &amp; Up
+        </label>
       </div>
+
+      {availableColors.length > 0 && (
+        <div className="space-y-2 border-t border-border pt-4">
+          <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+            Color
+          </p>
+          <div className="flex flex-wrap gap-1.5">
+            {availableColors.map((color) => (
+              <button
+                key={color}
+                type="button"
+                onClick={() =>
+                  setSelectedColor((prev) => (prev === color ? "all" : color))
+                }
+                className={`rounded-md border px-2.5 py-1 text-xs font-medium transition-colors ${
+                  selectedColor === color
+                    ? "border-primary bg-primary text-primary-foreground"
+                    : "border-border bg-background text-foreground hover:bg-muted"
+                }`}
+              >
+                {color}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {availableSizes.length > 0 && (
+        <div className="space-y-2 border-t border-border pt-4">
+          <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+            Size
+          </p>
+          <div className="flex flex-wrap gap-1.5">
+            {availableSizes.map((size) => (
+              <button
+                key={size}
+                type="button"
+                onClick={() =>
+                  setSelectedSize((prev) => (prev === size ? "all" : size))
+                }
+                className={`rounded-md border px-2.5 py-1 text-xs font-medium transition-colors ${
+                  selectedSize === size
+                    ? "border-primary bg-primary text-primary-foreground"
+                    : "border-border bg-background text-foreground hover:bg-muted"
+                }`}
+              >
+                {size}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

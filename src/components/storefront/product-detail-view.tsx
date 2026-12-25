@@ -1,9 +1,10 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import gsap from "gsap";
 import {
   Check,
   Heart,
@@ -38,6 +39,7 @@ export function ProductDetailView({
   const router = useRouter();
   const { addItem } = useCart();
   const { locale, isWishlisted, toggleWishlist } = useStore();
+  const reviewSectionRef = useRef<HTMLElement>(null);
 
   const [selectedImageIdx, setSelectedImageIdx] = useState(0);
   const [selectedVariantId, setSelectedVariantId] = useState(
@@ -71,6 +73,39 @@ export function ProductDetailView({
   const maxStock = activeVariant?.stockAvailable ?? 0;
   const inStock = maxStock > 0;
   const wishlisted = isWishlisted(product.id);
+
+  useEffect(() => {
+    if (!reviewSectionRef.current) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+
+    const ctx = gsap.context(() => {
+      gsap.fromTo(
+        "[data-review-summary]",
+        { opacity: 0, y: 18 },
+        { opacity: 1, y: 0, duration: 0.55, ease: "power3.out" }
+      );
+      gsap.fromTo(
+        "[data-review-form]",
+        { opacity: 0, x: -24 },
+        { opacity: 1, x: 0, duration: 0.65, delay: 0.08, ease: "power3.out" }
+      );
+      gsap.fromTo(
+        "[data-review-card]",
+        { opacity: 0, y: 22, scale: 0.985 },
+        {
+          opacity: 1,
+          y: 0,
+          scale: 1,
+          duration: 0.55,
+          stagger: 0.1,
+          delay: 0.12,
+          ease: "power3.out",
+        }
+      );
+    }, reviewSectionRef);
+
+    return () => ctx.revert();
+  }, [reviews.length]);
 
   const buildCartItem = () => {
     const parts = activeVariant.name.split("/").map((s) => s.trim());
@@ -178,7 +213,9 @@ export function ProductDetailView({
           {product.category.name}
         </Link>
         <span aria-hidden="true">/</span>
-        <span className="font-medium text-foreground">{product.name}</span>
+        <span className="line-clamp-1 max-w-[18rem] font-medium text-foreground" title={product.name}>
+          {product.name}
+        </span>
       </nav>
 
       {/* Main Product Grid */}
@@ -187,7 +224,17 @@ export function ProductDetailView({
         <div className="space-y-4 lg:col-span-6">
           <div className="relative aspect-square w-full overflow-hidden rounded-xl border border-border bg-white p-4">
             <Image
-              src={activeImage?.url ?? "/images/prod-headphones.jpg"}
+              src={
+                activeImage?.url
+                  ? activeImage.url.startsWith("/") ||
+                    activeImage.url.startsWith("http://") ||
+                    activeImage.url.startsWith("https://") ||
+                    activeImage.url.startsWith("data:")
+                    ? activeImage.url
+                    : `/${activeImage.url}`
+                  : "/images/prod-headphones.jpg"
+              }
+              unoptimized={Boolean(activeImage?.url?.startsWith("data:"))}
               alt={activeImage?.altText ?? product.name}
               fill
               priority
@@ -216,7 +263,15 @@ export function ProductDetailView({
                   }`}
                 >
                   <Image
-                    src={img.url}
+                    src={
+                      img.url.startsWith("/") ||
+                      img.url.startsWith("http://") ||
+                      img.url.startsWith("https://") ||
+                      img.url.startsWith("data:")
+                        ? img.url
+                        : `/${img.url}`
+                    }
+                    unoptimized={img.url.startsWith("data:")}
                     alt={img.altText}
                     fill
                     sizes="80px"
@@ -240,7 +295,7 @@ export function ProductDetailView({
               </span>
             </div>
 
-            <h1 className="font-display text-3xl font-semibold text-foreground sm:text-4xl">
+            <h1 className="break-words text-lg font-semibold leading-snug text-foreground sm:text-xl lg:text-2xl">
               {locale === "ne" && product.nameNe ? product.nameNe : product.name}
             </h1>
 
@@ -322,27 +377,44 @@ export function ProductDetailView({
                       </span>
                     </Label>
                     <div className="flex flex-wrap gap-2">
-                      {colors.map((color) => {
+                      {colors.map((color, colorIdx) => {
                         const isSelected = activeParsed?.color === color;
+                        const colorHasStock = parsedVariants.some(
+                          (p) => p.color === color && p.variant.stockAvailable > 0
+                        );
                         const matchingVariant =
                           parsedVariants.find(
                             (p) => p.color === color && (!activeSize || p.sizes.includes(activeSize)) && p.variant.stockAvailable > 0
                           )?.variant ??
+                          parsedVariants.find((p) => p.color === color && p.variant.stockAvailable > 0)?.variant ??
                           parsedVariants.find((p) => p.color === color)?.variant;
                         return (
                           <button
                             key={color}
                             type="button"
+                            disabled={!colorHasStock}
                             onClick={() => {
                               if (matchingVariant) {
                                 setSelectedVariantId(matchingVariant.id);
                                 setQuantity(1);
                               }
+                              if (product.images.length > 1) {
+                                const byText = product.images.findIndex(
+                                  (img) =>
+                                    img.altText?.toLowerCase().includes(color.toLowerCase()) ||
+                                    img.url.toLowerCase().includes(color.toLowerCase())
+                                );
+                                setSelectedImageIdx(
+                                  byText >= 0 ? byText : Math.min(colorIdx, product.images.length - 1)
+                                );
+                              }
                             }}
                             className={`rounded-md border px-3.5 py-1.5 text-xs font-semibold transition-colors ${
                               isSelected
                                 ? "border-primary bg-primary text-primary-foreground"
-                                : "border-border bg-card text-foreground hover:bg-muted"
+                                : colorHasStock
+                                ? "border-border bg-card text-foreground hover:bg-muted"
+                                : "cursor-not-allowed border-border bg-muted text-muted-foreground line-through opacity-60"
                             }`}
                           >
                             {color}
@@ -532,30 +604,66 @@ export function ProductDetailView({
       </div>
 
       {/* Customer Reviews Section */}
-      <section className="mt-16 border-t border-border pt-12">
-        <div className="grid grid-cols-1 gap-10 lg:grid-cols-12">
-          <div className="space-y-4 lg:col-span-5">
-            <h2 className="font-display text-2xl font-semibold text-foreground sm:text-3xl">
-              Customer Reviews
-            </h2>
-            <p className="text-sm text-muted-foreground">
-              Rated {product.ratingAvg.toFixed(1)} out of 5 across {product.reviewCount} verified shoppers.
+      <section
+        ref={reviewSectionRef}
+        className="mt-16 overflow-hidden rounded-2xl border border-border/70 bg-gradient-to-br from-card via-card to-muted/40 p-5 sm:p-8 lg:p-10"
+      >
+        <div data-review-summary className="mb-8 flex flex-col gap-5 border-b border-border pb-7 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <p className="mb-2 text-[11px] font-bold uppercase tracking-[0.22em] text-accent">
+              Customer feedback
             </p>
+            <h2 className="font-display text-2xl font-semibold text-foreground sm:text-3xl">
+              Verified Customer Reviews
+            </h2>
+          </div>
+          <div className="flex items-center gap-3 rounded-xl border border-border bg-background/80 px-4 py-3 shadow-sm">
+            <span className="text-3xl font-bold tabular-nums text-foreground">
+              {product.ratingAvg.toFixed(1)}
+            </span>
+            <div>
+              <div className="flex items-center gap-0.5" aria-label={`${product.ratingAvg.toFixed(1)} out of 5 stars`}>
+                {Array.from({ length: 5 }).map((_, i) => (
+                  <Star
+                    key={i}
+                    className={`h-4 w-4 ${
+                      i < Math.round(product.ratingAvg)
+                        ? "fill-accent text-accent"
+                        : "text-border"
+                    }`}
+                    aria-hidden="true"
+                  />
+                ))}
+              </div>
+              <p className="mt-1 text-xs text-muted-foreground">
+                {product.reviewCount} verified shoppers
+              </p>
+            </div>
+          </div>
+        </div>
 
+        <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
+          <div className="lg:col-span-5">
             <form
               onSubmit={handleReviewSubmit}
-              className="space-y-4 rounded-lg border border-border bg-card p-5"
+              data-review-form
+              className="review-enter review-delay-1 sticky top-6 space-y-5 rounded-xl border border-border bg-background p-5 shadow-[0_12px_35px_-24px_rgba(15,23,42,0.35)] transition-shadow duration-300 hover:shadow-[0_16px_40px_-20px_rgba(15,23,42,0.28)] sm:p-6"
             >
-              <h3 className="font-sans text-xs font-semibold uppercase tracking-widest text-foreground">
-                Write a Review
-              </h3>
+              <div>
+                <h3 className="text-sm font-bold text-foreground">
+                  Share your experience
+                </h3>
+                <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+                  Help other shoppers make a confident choice.
+                </p>
+              </div>
               {reviewError && (
-                <p role="alert" className="text-xs font-medium text-destructive">
+                <p role="alert" className="rounded-md border border-destructive/20 bg-destructive/5 px-3 py-2 text-xs font-medium text-destructive">
                   {reviewError}
                 </p>
               )}
               {reviewSuccess && (
-                <p role="status" className="text-xs font-medium text-[#15803d]">
+                <p role="status" className="rounded-md border border-[#15803d]/20 bg-[#15803d]/5 px-3 py-2 text-xs font-medium text-[#15803d]">
                   Thank you! Your review has been added.
                 </p>
               )}
@@ -596,7 +704,7 @@ export function ProductDetailView({
                 />
               </div>
 
-              <Button type="submit" size="sm">
+              <Button type="submit" size="sm" className="w-full">
                 Submit Review
               </Button>
             </form>
@@ -604,23 +712,35 @@ export function ProductDetailView({
 
           <div className="space-y-4 lg:col-span-7">
             {reviews.length === 0 ? (
-              <div className="rounded-lg border border-border bg-card p-8 text-sm text-muted-foreground">
-                No written reviews yet. Be the first to review this item.
+              <div className="review-enter rounded-xl border border-dashed border-border bg-background p-10 text-center text-sm text-muted-foreground">
+                <Star className="mx-auto h-6 w-6 text-accent/50" aria-hidden="true" />
+                <p className="mt-3 font-medium text-foreground">No written reviews yet</p>
+                <p className="mt-1">Be the first to share your experience.</p>
               </div>
             ) : (
-              reviews.map((rev) => (
+              reviews.map((rev, index) => (
                 <article
                   key={rev.id}
-                  className="rounded-lg border border-border bg-card p-6"
+                  data-review-card
+                  className="review-enter group rounded-xl border border-border bg-background p-5 transition-all duration-300 hover:-translate-y-0.5 hover:border-foreground/20 hover:shadow-[0_16px_36px_-24px_rgba(15,23,42,0.38)] sm:p-6"
+                  style={{ animationDelay: `${100 + index * 90}ms` }}
                 >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <span className="text-sm font-semibold text-foreground">
-                        {rev.authorName}
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="flex items-center gap-3">
+                      <span className="flex h-10 w-10 items-center justify-center rounded-full bg-primary/10 text-sm font-bold text-primary" aria-hidden="true">
+                        {rev.authorName.charAt(0).toUpperCase()}
                       </span>
-                      {rev.verifiedPurchase && (
-                        <Badge variant="outline">Verified Buyer</Badge>
-                      )}
+                      <div>
+                        <p className="text-sm font-semibold text-foreground">
+                          {rev.authorName}
+                        </p>
+                        {rev.verifiedPurchase && (
+                          <p className="mt-0.5 flex items-center gap-1 text-[11px] font-medium text-[#15803d]">
+                            <Check className="h-3 w-3" aria-hidden="true" />
+                            Verified purchase
+                          </p>
+                        )}
+                      </div>
                     </div>
                     <span className="text-xs text-muted-foreground">
                       {formatDate(rev.createdAt)}

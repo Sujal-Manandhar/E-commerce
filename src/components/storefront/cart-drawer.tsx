@@ -95,6 +95,7 @@ export function CartDrawer() {
       {/* Floating Right-Edge Cart Toggle Arrow */}
       {!isCartOpen && (
         <button
+          id="floating-cart-trigger"
           type="button"
           onClick={openCart}
           aria-label={`Open cart (${itemCount} items)`}
@@ -304,6 +305,7 @@ export function CartDrawer() {
                           href={`/products/${product.slug}`}
                           onClick={closeCart}
                           className="line-clamp-1 text-xs font-semibold text-foreground hover:text-accent"
+                          title={product.name}
                         >
                           {product.name}
                         </Link>

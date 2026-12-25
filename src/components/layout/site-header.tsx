@@ -15,18 +15,23 @@ import {
 import { useCart, useStore } from "@/components/providers/app-providers";
 import { CartDrawer } from "@/components/storefront/cart-drawer";
 import { getDictionary } from "@/lib/i18n";
+import { getCategoryIcon } from "@/lib/category-icons";
 import { INITIAL_CATEGORIES } from "@/lib/catalog-data";
+import {
+  getTopLevelCategories,
+} from "@/lib/catalog-filters";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
 export function SiteHeader() {
   const router = useRouter();
   const { itemCount, openCart } = useCart();
-  const { locale, setLocale, wishlistIds } = useStore();
+  const { locale, setLocale, wishlistIds, accountName } = useStore();
   const dict = getDictionary(locale);
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [categories, setCategories] = useState(INITIAL_CATEGORIES);
+  const topLevelCategories = getTopLevelCategories(categories);
 
   useEffect(() => {
     fetch("/api/v1/categories")
@@ -48,6 +53,67 @@ export function SiteHeader() {
     setMobileMenuOpen(false);
     router.push(q ? `/products?q=${encodeURIComponent(q)}` : "/products");
   };
+
+  const renderCategoryChildren = (
+    parentId: string,
+    depth = 1
+  ): React.ReactNode =>
+    categories
+      .filter((category) => category.parentId === parentId)
+      .map((category) => {
+        const CategoryIcon = getCategoryIcon(category.name);
+        return (
+          <React.Fragment key={category.id}>
+            <Link
+              href={`/products?category=${category.slug}`}
+              className="flex items-center gap-2 rounded-md py-1.5 pr-3 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+              style={{ paddingLeft: `${depth * 12 + 12}px` }}
+            >
+              <CategoryIcon
+                className="h-3.5 w-3.5 shrink-0 text-accent"
+                aria-hidden="true"
+              />
+              <span>
+                {locale === "ne" && category.nameNe
+                  ? category.nameNe
+                  : category.name}
+              </span>
+            </Link>
+            {renderCategoryChildren(category.id, depth + 1)}
+          </React.Fragment>
+        );
+      });
+
+  const renderMobileCategoryChildren = (
+    parentId: string,
+    depth = 1
+  ): React.ReactNode =>
+    categories
+      .filter((category) => category.parentId === parentId)
+      .map((category) => {
+        const CategoryIcon = getCategoryIcon(category.name);
+        return (
+          <React.Fragment key={category.id}>
+            <Link
+              href={`/products?category=${category.slug}`}
+              onClick={() => setMobileMenuOpen(false)}
+              className="flex items-center gap-2 rounded-md border-l border-border py-1.5 pr-3 text-sm text-muted-foreground hover:bg-muted hover:text-foreground"
+              style={{ paddingLeft: `${depth * 16}px` }}
+            >
+              <CategoryIcon
+                className="h-4 w-4 shrink-0 text-accent"
+                aria-hidden="true"
+              />
+              <span>
+                {locale === "ne" && category.nameNe
+                  ? category.nameNe
+                  : category.name}
+              </span>
+            </Link>
+            {renderMobileCategoryChildren(category.id, depth + 1)}
+          </React.Fragment>
+        );
+      });
 
   return (
     <header className="wp-site-header sticky top-0 z-40 border-b border-border bg-card/95 backdrop-blur-md">
@@ -97,18 +163,29 @@ export function SiteHeader() {
               {dict.navCategories}
             </Link>
             <div className="invisible absolute left-0 top-full pt-3 opacity-0 transition-all duration-150 group-hover:visible group-hover:opacity-100 group-focus-within:visible group-focus-within:opacity-100">
-              <div className="w-64 rounded-lg border border-border bg-card p-2 shadow-lg">
-                {categories.map((cat) => (
-                  <Link
-                    key={cat.id}
-                    href={`/products?category=${cat.slug}`}
-                    className="block rounded-md px-3 py-2 text-sm text-foreground transition-colors hover:bg-muted"
-                  >
-                    <div className="font-medium">
-                      {locale === "ne" && cat.nameNe ? cat.nameNe : cat.name}
+              <div
+                tabIndex={0}
+                aria-label="Product categories"
+                className="max-h-[70vh] w-64 overflow-y-auto overscroll-contain rounded-lg border border-border bg-card p-2 shadow-lg"
+              >
+                {topLevelCategories.map((cat) => {
+                  const CategoryIcon = getCategoryIcon(cat.name);
+                  return (
+                    <div key={cat.id}>
+                      <Link
+                        href={`/products?category=${cat.slug}`}
+                        className="flex items-center gap-2 rounded-md px-3 py-2 text-sm font-medium text-foreground transition-colors hover:bg-muted"
+                      >
+                        <CategoryIcon
+                          className="h-4 w-4 shrink-0 text-accent"
+                          aria-hidden="true"
+                        />
+                        {locale === "ne" && cat.nameNe ? cat.nameNe : cat.name}
+                      </Link>
+                      {renderCategoryChildren(cat.id)}
                     </div>
-                  </Link>
-                ))}
+                  );
+                })}
               </div>
             </div>
           </div>
@@ -169,10 +246,14 @@ export function SiteHeader() {
 
           <Link
             href="/account"
-            aria-label={dict.accountLabel}
-            className="inline-flex h-10 w-10 items-center justify-center rounded-md text-foreground transition-colors hover:bg-muted"
+            aria-label={accountName ? `Account: ${accountName}` : dict.accountLabel}
+            title={accountName ?? dict.accountLabel}
+            className="inline-flex h-10 items-center justify-center gap-2 rounded-md px-2 text-foreground transition-colors hover:bg-muted"
           >
             <User className="h-4 w-4" aria-hidden="true" />
+            <span className="hidden max-w-32 truncate text-xs font-medium xl:inline">
+              {accountName ?? dict.accountLabel}
+            </span>
           </Link>
 
           <button
@@ -209,7 +290,7 @@ export function SiteHeader() {
 
       {/* Mobile Navigation Drawer */}
       {mobileMenuOpen && (
-        <div className="border-t border-border bg-card px-4 py-5 lg:hidden">
+        <div className="max-h-[calc(100vh-4rem)] overflow-y-auto overscroll-contain border-t border-border bg-card px-4 py-5 lg:hidden">
           <form onSubmit={handleSearch} className="mb-4 flex gap-2">
             <Input
               type="search"
@@ -231,16 +312,25 @@ export function SiteHeader() {
             >
               {dict.navShop} All
             </Link>
-            {INITIAL_CATEGORIES.map((cat) => (
-              <Link
-                key={cat.id}
-                href={`/products?category=${cat.slug}`}
-                onClick={() => setMobileMenuOpen(false)}
-                className="rounded-md px-3 py-2 text-sm text-muted-foreground hover:bg-muted hover:text-foreground"
-              >
-                {locale === "ne" && cat.nameNe ? cat.nameNe : cat.name}
-              </Link>
-            ))}
+            {topLevelCategories.map((cat) => {
+              const CategoryIcon = getCategoryIcon(cat.name);
+              return (
+                <div key={cat.id}>
+                  <Link
+                    href={`/products?category=${cat.slug}`}
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="flex items-center gap-2 rounded-md px-3 py-2 text-sm font-medium text-foreground hover:bg-muted"
+                  >
+                    <CategoryIcon
+                      className="h-4 w-4 shrink-0 text-accent"
+                      aria-hidden="true"
+                    />
+                    {locale === "ne" && cat.nameNe ? cat.nameNe : cat.name}
+                  </Link>
+                  {renderMobileCategoryChildren(cat.id)}
+                </div>
+              );
+            })}
             <Link
               href="/about"
               onClick={() => setMobileMenuOpen(false)}

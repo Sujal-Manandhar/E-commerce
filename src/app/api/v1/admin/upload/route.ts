@@ -28,13 +28,18 @@ export async function POST(req: NextRequest) {
     const bytes = await file.arrayBuffer();
     const buffer = Buffer.from(bytes);
 
-    const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "-");
-    const filename = `${Date.now()}-${safeName}`;
-    const uploadDir = path.join(process.cwd(), "public", "images", "uploads");
-    await mkdir(uploadDir, { recursive: true });
-    await writeFile(path.join(uploadDir, filename), buffer);
-
-    return ok({ url: `/images/uploads/${filename}` });
+    try {
+      const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "-");
+      const filename = `${Date.now()}-${safeName}`;
+      const uploadDir = path.join(process.cwd(), "public", "images", "uploads");
+      await mkdir(uploadDir, { recursive: true });
+      await writeFile(path.join(uploadDir, filename), buffer);
+      return ok({ url: `/images/uploads/${filename}` });
+    } catch {
+      // Fallback for read-only serverless filesystems (e.g. Vercel)
+      const base64 = buffer.toString("base64");
+      return ok({ url: `data:${file.type};base64,${base64}` });
+    }
   } catch (err) {
     return handleApiError(err);
   }

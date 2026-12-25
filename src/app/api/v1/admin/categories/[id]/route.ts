@@ -8,6 +8,7 @@ import { slugify } from "@/lib/formatters";
 const updateCategorySchema = z.object({
   name: z.string().min(2),
   description: z.string().optional(),
+  parentId: z.string().nullable().optional(),
 });
 
 export async function PATCH(
@@ -24,6 +25,9 @@ export async function PATCH(
       data: {
         name: body.name.trim(),
         slug: slugify(body.name.trim()),
+        ...(body.parentId !== undefined
+          ? { parentId: body.parentId || null }
+          : {}),
         ...(body.description !== undefined
           ? { description: body.description }
           : {}),

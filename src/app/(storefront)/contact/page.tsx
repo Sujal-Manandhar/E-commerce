@@ -60,7 +60,7 @@ export default function ContactPage() {
                   Showroom &amp; Dispatch Studio
                 </h2>
                 <p className="mt-1 text-sm text-muted-foreground">
-                  Jhamsikhel, Lalitpur Ward 3, Bagmati Province, Nepal
+                  Makwanpur, Hetauda-10, Bagmati Province, Nepal
                 </p>
               </div>
             </div>
@@ -70,7 +70,7 @@ export default function ContactPage() {
                 <h2 className="font-sans text-sm font-semibold text-foreground">
                   Telephone
                 </h2>
-                <p className="mt-1 text-sm text-muted-foreground">+977-01-5524000</p>
+                <p className="mt-1 text-sm text-muted-foreground">+977-9814277220</p>
               </div>
             </div>
             <div className="flex items-start gap-3">
